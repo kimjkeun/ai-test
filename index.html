@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>바이브 코딩 강의 — Vibe Coding</title>
+<style>
+  :root {
+    --bg:        #0D0F14;
+    --surface:   #13151E;
+    --card:      #1A1D2B;
+    --border:    #252836;
+    --purple:    #7C3AED;
+    --purple-lo: #4C1D95;
+    --cyan:      #06B6D4;
+    --green:     #10B981;
+    --amber:     #F59E0B;
+    --red:       #EF4444;
+    --text:      #F1F5F9;
+    --text-muted:#94A3B8;
+    --text-dim:  #475569;
+    --mono:      "JetBrains Mono", "Fira Code", "Cascadia Code", ui-monospace, monospace;
+    --sans:      "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* ── LAYOUT ─────────────────────────────────────── */
+  #deck {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .slide-wrap {
+    position: absolute; inset: 0;
+    display: none;
+    align-items: center; justify-content: center;
+    padding: 48px 64px 80px;
+    pointer-events: none;
+  }
+
+  .slide {
+    width: 100%; max-width: 960px;
+    min-height: 520px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 56px 64px;
+    position: relative;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    box-shadow: 0 32px 80px rgba(0,0,0,.6);
+  }
+
+  /* corner terminal dots */
+  .slide::before {
+    content: "● ● ●";
+    position: absolute; top: 20px; left: 24px;
+    font-size: 11px; letter-spacing: 5px;
+    color: var(--text-dim);
+  }
+
+  /* glow accent bar */
+  .slide-accent {
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--purple), var(--cyan));
+    border-radius: 16px 16px 0 0;
+  }
+
+  /* ── BOTTOM BAR ─────────────────────────────────── */
+  #hud {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    height: 48px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    display: flex; align-items: center;
+    padding: 0 32px;
+    gap: 16px;
+    z-index: 100;
+  }
+
+  #progress-track {
+    flex: 1; height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  #progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--purple), var(--cyan));
+    border-radius: 2px;
+    transition: width .4s cubic-bezier(.4,0,.2,1);
+  }
+
+  #slide-counter {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    min-width: 64px;
+    text-align: right;
+  }
+
+  #hint {
+    font-size: 11px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+
+  /* ── NAV ARROWS ────────────────────────────────── */
+  .nav-btn {
+    position: fixed; top: 50%; transform: translateY(-50%);
+    width: 44px; height: 44px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    color: var(--text-muted);
+    font-size: 18px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100;
+    transition: background .2s, color .2s, opacity .2s;
+    opacity: .6;
+  }
+  .nav-btn:hover { background: var(--purple); color: #fff; opacity: 1; }
+  #btn-prev { left: 16px; }
+  #btn-next { right: 16px; }
+  .nav-btn:disabled { opacity: .15; cursor: default; pointer-events: none; }
+
+  /* ── TYPOGRAPHY PRIMITIVES ──────────────────────── */
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 11px; font-weight: 500;
+    letter-spacing: .12em; text-transform: uppercase;
+    color: var(--cyan);
+    margin-bottom: 16px;
+  }
+
+  .display {
+    font-size: clamp(2rem, 4.5vw, 3.5rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -.02em;
+    color: var(--text);
+  }
+
+  .headline {
+    font-size: clamp(1.4rem, 3vw, 2.2rem);
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+
+  .sub {
+    font-size: 1rem;
+    color: var(--text-muted);
+    line-height: 1.7;
+    max-width: 640px;
+  }
+
+  .spacer { flex: 1; }
+
+  /* highlight spans */
+  .hl-purple { color: var(--purple); }
+  .hl-cyan   { color: var(--cyan); }
+  .hl-green  { color: var(--green); }
+  .hl-amber  { color: var(--amber); }
+
+  /* ── CURSOR BLINK ───────────────────────────────── */
+  .cursor {
+    display: inline-block; width: 3px; height: 1.1em;
+    background: var(--cyan); margin-left: 4px;
+    vertical-align: text-bottom;
+    animation: blink 1s step-end infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ── CARDS / LISTS ──────────────────────────────── */
+  .card-grid {
+    display: grid; gap: 16px;
+    margin-top: 32px;
+  }
+  .card-grid.col2 { grid-template-columns: 1fr 1fr; }
+  .card-grid.col3 { grid-template-columns: 1fr 1fr 1fr; }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+  }
+  .card-icon { font-size: 1.8rem; margin-bottom: 12px; }
+  .card-title { font-weight: 700; font-size: .95rem; margin-bottom: 6px; }
+  .card-body  { font-size: .85rem; color: var(--text-muted); line-height: 1.6; }
+
+  /* tag badge */
+  .badge {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: .72rem; font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    margin-right: 6px; margin-bottom: 6px;
+  }
+  .badge.purple { color: var(--purple); }
+  .badge.cyan   { color: var(--cyan); }
+  .badge.green  { color: var(--green); }
+  .badge.amber  { color: var(--amber); }
+
+  /* ── CODE BLOCK ────────────────────────────────── */
+  .code-block {
+    background: #0A0C13;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px 24px;
+    font-family: var(--mono);
+    font-size: .83rem;
+    line-height: 1.75;
+    overflow-x: auto;
+    margin-top: 24px;
+  }
+  .code-block .ln { color: var(--text-dim); margin-right: 20px; }
+  .code-block .kw { color: #C678DD; }
+  .code-block .fn { color: #61AFEF; }
+  .code-block .str { color: #98C379; }
+  .code-block .cm { color: #5C6370; font-style: italic; }
+  .code-block .num { color: var(--amber); }
+  .code-block .var { color: #E06C75; }
+
+  /* ── STEP LIST ─────────────────────────────────── */
+  .step-list { list-style: none; margin-top: 28px; display: flex; flex-direction: column; gap: 14px; }
+  .step-list li {
+    display: flex; align-items: flex-start; gap: 16px;
+    font-size: .92rem; line-height: 1.6;
+  }
+  .step-num {
+    flex-shrink: 0;
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--purple), var(--cyan));
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono); font-size: .75rem; font-weight: 700;
+    color: #fff;
+  }
+
+  /* ── COMPARE TABLE ─────────────────────────────── */
+  .compare {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 16px; margin-top: 28px;
+  }
+  .compare-col {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+  }
+  .compare-col h3 {
+    font-size: .8rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .1em;
+    margin-bottom: 14px;
+  }
+  .compare-col ul { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .compare-col ul li { font-size: .88rem; color: var(--text-muted); line-height: 1.5; }
+  .compare-col ul li::before { content: "→ "; color: var(--cyan); font-family: var(--mono); }
+  .col-bad ul li::before  { content: "✕ "; color: var(--red); }
+
+  /* ── QUOTE ─────────────────────────────────────── */
+  .quote-block {
+    border-left: 3px solid var(--purple);
+    padding: 20px 28px;
+    background: var(--card);
+    border-radius: 0 12px 12px 0;
+    margin-top: 24px;
+  }
+  .quote-text { font-size: 1.1rem; line-height: 1.7; font-style: italic; color: var(--text); }
+  .quote-attr { margin-top: 10px; font-size: .82rem; color: var(--text-muted); font-family: var(--mono); }
+
+  /* ── FLOW DIAGRAM ───────────────────────────────── */
+  .flow {
+    display: flex; align-items: center; gap: 0;
+    margin-top: 32px; flex-wrap: wrap; row-gap: 12px;
+  }
+  .flow-node {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 20px;
+    font-size: .85rem; font-weight: 600;
+    text-align: center;
+    min-width: 110px;
+  }
+  .flow-arrow {
+    color: var(--cyan); font-size: 1.2rem; padding: 0 8px;
+    font-family: var(--mono);
+  }
+  .flow-node.accent {
+    background: linear-gradient(135deg, var(--purple-lo), #1e1b4b);
+    border-color: var(--purple);
+    color: #c4b5fd;
+  }
+
+  /* ── BIG STAT ────────────────────────────────── */
+  .stat-row {
+    display: flex; gap: 32px; margin-top: 32px; flex-wrap: wrap;
+  }
+  .stat-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px 32px;
+    flex: 1; min-width: 140px;
+  }
+  .stat-num {
+    font-size: 2.4rem; font-weight: 800;
+    font-family: var(--mono);
+    background: linear-gradient(135deg, var(--purple), var(--cyan));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .stat-label { font-size: .8rem; color: var(--text-muted); margin-top: 4px; }
+
+  /* ── TITLE SLIDE SPECIFIC ───────────────────────── */
+  .title-bg {
+    position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 16px;
+  }
+  .title-bg svg { width: 100%; height: 100%; opacity: .15; }
+
+  .tag-row { display: flex; flex-wrap: wrap; margin-top: 28px; gap: 4px; }
+
+  /* ── TOOL LOGO ROW ──────────────────────────────── */
+  .tool-row {
+    display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px;
+  }
+  .tool-pill {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 8px 18px;
+    font-size: .85rem; font-weight: 600;
+  }
+  .tool-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  /* ── CHECKLIST ──────────────────────────────────── */
+  .checklist { list-style: none; margin-top: 24px; display: flex; flex-direction: column; gap: 10px; }
+  .checklist li { display: flex; align-items: flex-start; gap: 10px; font-size: .9rem; line-height: 1.6; }
+  .check-icon { flex-shrink: 0; margin-top: 2px; }
+
+  /* ── OUTRO ──────────────────────────────────────── */
+  .outro-center {
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    text-align: center;
+    height: 100%;
+    gap: 20px;
+  }
+  .outro-logo {
+    font-family: var(--mono); font-size: 3rem; font-weight: 800;
+    background: linear-gradient(135deg, var(--purple), var(--cyan));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: -.04em;
+  }
+
+  /* ── ANIMATIONS ─────────────────────────────────── */
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  .animate-1 { animation: fade-up .4s .05s both; }
+  .animate-2 { animation: fade-up .4s .15s both; }
+  .animate-3 { animation: fade-up .4s .25s both; }
+  .animate-4 { animation: fade-up .4s .35s both; }
+  .animate-5 { animation: fade-up .4s .45s both; }
+
+  /* ── MEDIA ─────────────────────────────────────── */
+  @media (max-width: 768px) {
+    .slide { padding: 40px 28px; }
+    .card-grid.col2, .card-grid.col3 { grid-template-columns: 1fr; }
+    .compare { grid-template-columns: 1fr; }
+    .flow { gap: 0; }
+  }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<button class="nav-btn" id="btn-prev" aria-label="이전 슬라이드">&#8592;</button>
+<button class="nav-btn" id="btn-next" aria-label="다음 슬라이드">&#8594;</button>
+
+<!-- SLIDES -->
+<div id="deck">
+
+  <!-- 01 ─ TITLE ────────────────────────────────── -->
+  <div class="slide-wrap" data-index="0">
+    <div class="slide">
+      <div class="slide-accent"></div>
+      <div class="title-bg">
+        <svg viewBox="0 0 960 520" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="g1" cx="80%" cy="30%" r="55%">
+              <stop offset="0%" stop-color="#7C3AED"/>
+              <stop offset="100%" stop-color="transparent"/>
+            </radialGradient>
+            <radialGradient id="g2" cx="20%" cy="80%" r="45%">
+              <stop offset="0%" stop-color="#06B6D4"/>
+              <stop offset="100%" stop-color="transparent"/>
+            </radialGradient>
+          </defs>
+          <rect width="960" height="520" fill="url(#g1)"/>
+          <rect width="960" height="520" fill="url(#g2)"/>
+          <!-- grid lines -->
+          <g stroke="#fff" stroke-width="0.5" opacity="0.3">
+            <line x1="0" y1="130" x2="960" y2="130"/>
+            <line x1="0" y1="260" x2="960" y2="260"/>
+            <line x1="0" y1="390" x2="960" y2="390"/>
+            <line x1="240" y1="0" x2="240" y2="520"/>
+            <line x1="480" y1="0" x2="480" y2="520"/>
+            <line x1="720" y1="0" x2="720" y2="520"/>
+          </g>
+        </svg>
+      </div>
+
+      <div class="spacer"></div>
+      <div class="animate-1">
+        <span class="eyebrow">Session 01 / Introduction</span>
+      </div>
+      <div class="animate-2">
+        <div class="display">
+          <span class="hl-purple">Vibe</span> Coding<span class="cursor"></span>
+        </div>
+        <div class="display" style="color:var(--text-muted); font-size: clamp(1.2rem, 2.5vw, 2rem); margin-top:8px;">
+          AI와 함께하는 차세대 개발 방식
+        </div>
+      </div>
+      <div class="spacer"></div>
+      <div class="animate-3">
+        <div class="tag-row">
+          <span class="badge purple">AI 코딩</span>
+          <span class="badge cyan">프롬프트 엔지니어링</span>
+          <span class="badge green">생산성 극대화</span>
+          <span class="badge amber">2025 트렌드</span>
+        </div>
+      </div>
+      <div class="animate-4" style="margin-top:24px;">
+        <p class="sub">코드보다 의도에 집중하는 새로운 개발 패러다임을 경험하세요.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 02 ─ WHAT IS VIBE CODING ────────────────── -->
+  <div class="slide-wrap" data-index="1">
+    <div class="slide">
+      <div class="slide-accent"></div>
+      <div class="animate-1"><span class="eyebrow">Chapter 1 — 개념</span></div>
+      <div class="animate-2"><h2 class="headline">바이브 코딩이란 무엇인가?</h2></div>
+      <div class="animate-3">
+        <div class="quote-block">
+          <p class="quote-text">"코드를 직접 작성하는 대신, AI에게 <span class="hl-cyan">의도와 맥락</span>을 전달해 원하는 결과를 얻어내는 개발 방식"</p>
+          <p class="quote-attr">— Andrej Karpathy, 2025</p>
+        </div>
+      </div>
+      <div class="animate-4">
+        <div class="card-grid col3" style="margin-top:24px;">
+          <div class="card">
+            <div class="card-icon">🎯</div>
+            <div class="card-title">의도 중심</div>
+            <div class="card-body">무엇을 만들지에 집중, 어떻게 구현할지는 AI에게</div>
+          </div>
+          <div class="card">
+            <div class="card-icon">⚡</div>
+            <div class="card-title">속도 우선</div>
+            <div class="card-body">아이디어에서 프로토타입까지 시간을 획기적으로 단축</div>
+          </div>
+          <div class="card">
+            <div class="card-icon">🔄</div>
+            <div class="card-title">반복 개선</div>
+            <div class="card-body">즉각적인 피드백 루프로 빠른 이터레이션</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 03 ─ BEFORE vs AFTER ───────────────────── -->
+  <div class="slide-wrap" data-index="2">
+    <div class="slide">
+      <div class="slide-accent"></div>
+      <div class="animate-1"><span class="eyebrow">Chapter 2 — 비교</span></div>
+      <div class="animate-2"><h2 class="headline">전통적 코딩 vs 바이브 코딩</h2></div>
+      <div class="animate-3">
+        <div class="compare">
+          <div class="compare-col col-bad">
+            <h3 style="color: var(--red);">✕ 전통적 방식</h3>
+            <ul>
+              <li>문법과 API를 외워야 함</li>
+              <li>Stack Overflow 검색 반복</li>
+              <li>보일러플레이트 코드 작성</li>
+              <li>버그 수동 디버깅</li>
+              <li>문서 읽는 데 시간 소요</li>
+              <li>도구 간 컨텍스트 전환 잦음</li>
+            </ul>
+          </div>
+          <div class="compare-col">
+            <h3 style="color: var(--cyan);">→ 바이브 코딩</h3>
+            <ul>
+              <li>자연어로 요구사항 설명</li>
+              <li>AI가 즉시 코드 생성</li>
+              <li>패턴 자동 완성 및 추천</li>
+              <li>오류 설명 및 자동 수정</li>
+              <li>맥락 기반 문서 요약</li>
+              <li>단일 인터페이스에서 작업</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 04 ─ TOOLS ─────────────────────────────── -->
+  <div class="slide-wrap" data-index="3">
+    <div class="slide">
+      <div class="slide-accent"></div>
+      <div class="animate-1"><span class="eyebrow">Chapter 3 — 도구</span></div>
+      <div class="animate-2"><h2 class="headline">바이브 코딩 핵심 도구들</h2></div>
+      <div class="animate-3">
+        <div class="tool-row">
+          <div class="tool-pill"><div class="tool-dot" style="background:#7C3AED"></div>Claude Code</div>
+          <div class="tool-pill"><div class="tool-dot" style="background:#06B6D4"></div>Cursor AI</div>
+          <div class="tool-pill"><div class="tool-dot" style="background:#10B981"></div>GitHub Copilot</div>
+          <div class="tool-pill"><div class="tool-dot" style="background:#F59E0B"></div>Windsurf</div>
+          <div class="tool-pill"><div class="tool-dot" style="background:#EF4444"></div>Lovable</div>
+          <div class="tool-pill"><div class="tool-dot" style="background:#8B5CF6"></div>v0 by Vercel</div>
+          <div class="tool-pill"><div class="tool-dot" style="background:#06B6D4"></div>Replit Agent</div>
+          <div class="tool-pill"><div class="tool-dot" style="background:#F59E0B"></div>Bolt.new</div>
+        </div>
+      </div>
+      <div class="animate-4">
+        <div class="card-grid col2" style="margin-top:20px;">
+          <div class="card">
+            <div class="card-title">🖥️ IDE 통합형</div>
+            <div class="card-body">Cursor, Copilot, Windsurf — 기존 에디터에 AI를 통합해 실시간 코드 보조 제공</div>
+          </div>
+          <div class="card">
+            <div class="card-title">🌐 웹 기반 생성형</div>
+            <div class="card-body">Lovable, v0, Bolt — 브라우저에서 자연어 입력만으로 전체 앱 프로토타입 생성</div>
+          </div>
+          <div class="card">
+            <div class="card-title">💻 CLI / 에이전트형</div>
+            <div class="card-body">Claude Code — 터미널에서 파일 편집·실행·Git까지 자율적으로 수행하는 에이전트</div>
+          </div>
+          <div class="card">
+            <div class="card-title">☁️ 클라우드 IDE형</div>
+            <div class="card-body">Replit Agent — 배포까지 원클릭, 협업과 공유가 쉬운 클라우드 환경</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 05 ─ PROMPT ENGINEERING ─────────────────── -->
+  <div class="slide-wrap" data-index="4">
+    <div class="slide">
+      <div class="slide-accent"></div>
+      <div class="animate-1"><span class="eyebrow">Chapter 4 — 핵심 기술</span></div>
+      <div class="animate-2"><h2 class="headline">효과적인 프롬프트 작성법</h2></div>
+      <div class="animate-3">
+        <div class="code-block">
+          <div><span class="cm"># ❌ 나쁜 프롬프트</span></div>
+          <div><span class="str">"로그인 만들어줘"</span></div>
+          <br>
+          <div><span class="cm"># ✅ 좋은 프롬프트</span></div>
+          <div><span class="str">"React + TypeScript로 이메일/비밀번호 로그인 폼을 만들어줘.</span></div>
+          <div><span class="str"> 유효성 검사: 이메일 형식 체크, 비밀번호 8자 이상.</span></div>
+          <div><span class="str"> 에러 메시지는 인풋 아래에 빨간색으로 표시.</span></div>
+          <div><span class="str"> 로딩 상태에서는 버튼 비활성화. Tailwind CSS 사용."</span></div>
+        </div>
+      </div>
+      <div class="animate-4">
+        <ul class="step-list" style="margin-top:20px;">
+          <li><span class="step-num">1</span><span><strong>기술 스택</strong> 명시 — 언어, 프레임워크, 스타일링 도구</span></li>
+          <li><span class="step-num">2</span><span><strong>구체적 요구사항</strong> — 기능, 제약, 예외 처리 포함</span></li>
+          <li><span class="step-num">3</span><span><strong>출력 형식</strong> 지정 — 파일 구조, 컴포넌트 분리 방식</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 06 ─ WORKFLOW ──────────────────────────── -->
+  <div class="slide-wrap" data-index="5">
+    <div class="slide">
+      <div class="slide-accent"></div>
+      <div class="animate-1"><span class="eyebrow">Chapter 5 — 워크플로우</span></div>
+      <div class="animate-2"><h2 class="headline">바이브 코딩 개발 사이클</h2></div>
+      <div class="animate-3">
+        <div class="flow">
+          <div class="flow-node accent">💡<br><small>아이디어</small></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-node accent">📝<br><small>프롬프트</small></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-node accent">🤖<br><small>AI 생성</small></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-node accent">👀<br><small>리뷰</small></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-node accent">🔧<br><small>수정 요청</small></div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-node" style="border-color:var(--green); color:var(--green)">🚀<br><small>배포</small></div>
+        </div>
+      </div>
+      <div class="animate-4">
+        <div class="card-grid col2" style="margin-top:24px;">
+          <div class="card">
+            <div class="card-title">💬 컨텍스트 유지하기</div>
+            <div class="card-body">대화를 이어가며 점진적으로 개선. 한 번에 모든 것을 요구하지 말고 단계적으로 접근.</div>
+          </div>
+          <div class="card">
+            <div class="card-title">🧪 즉시 테스트하기</div>
+            <div class="card-body">생성된 코드를 바로 실행해보고, 오류 메시지를 다시 AI에 붙여넣어 자동 수정.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 07 ─ LIVE DEMO EXAMPLE ──────────────────── -->
+  <div class="slide-wrap" data-index="6">
+    <div class="slide">
+      <div class="slide-accent"></div>
+      <div class="animate-1"><span class="eyebrow">Chapter 6 — 실전 예시</span></div>
+      <div class="animate-2"><h2 class="headline">30분 만에 Todo 앱 만들기</h2></div>
+      <div class="animate-3">
+        <ul class="step-list">
+          <li>
+            <span class="step-num">1</span>
+            <span><strong class="hl-cyan">초기 생성</strong> — "React + localStorage로 할 일 추가/삭제/완료 체크 기능의 Todo 앱 만들어줘"</span>
+          </li>
+          <li>
+            <span class="step-num">2</span>
+            <span><strong class="hl-cyan">UI 개선</strong> — "Tailwind로 카드 스타일링, 완료 항목은 취소선 처리해줘"</span>
+          </li>
+          <li>
+            <span class="step-num">3</span>
+            <span><strong class="hl-cyan">기능 추가</strong> — "마감일 필드와 우선순위(High/Mid/Low) 태그 추가해줘"</span>
+          </li>
+          <li>
+            <span class="step-num">4</span>
+            <span><strong class="hl-cyan">버그 수정</strong> — "새로고침 시 데이터 날아가는 버그 있어" → AI가 localStorage 코드 자동 수정</span>
+          </li>
+          <li>
+            <span class="step-num">5</span>
+            <span><strong class="hl-green">배포</strong> — Vercel에 올려줘 → 배포 명령어 제공 및 환경설정 자동화</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- 08 ─ DO & DON'T ─────────────────────────── -->
+  <div class="slide-wrap" data-index="7">
+    <div class="slide">
+      <div class="slide-accent"></div>
+      <div class="animate-1"><span class="eyebrow">Chapter 7 — 주의사항</span></div>
+      <div class="animate-2"><h2 class="headline">바이브 코딩 Do & Don't</h2></div>
+      <div class="animate-3">
+        <div class="compare">
+          <div class="compare-col">
+            <h3 style="color:var(--green);">✓ 이렇게 하세요</h3>
+            <ul>
+              <li>코드를 읽고 이해하기</li>
+              <li>작은 단위로 나눠 요청하기</li>
+              <li>보안 코드는 직접 검토하기</li>
+              <li>버전 관리(Git) 병행하기</li>
+              <li>생성된 테스트 코드 확인하기</li>
+              <li>AI의 설명을 학습 기회로 활용</li>
+            </ul>
+          </div>
+          <div class="compare-col col-bad">
+            <h3 style="color:var(--red);">✕ 이건 피하세요</h3>
+            <ul>
+              <li>코드 이해 없이 복붙만 하기</li>
+              <li>너무 큰 기능을 한 번에 요청</li>
+              <li>API 키·비밀번호를 프롬프트에 포함</li>
+              <li>검증 없이 바로 프로덕션 배포</li>
+              <li>라이선스 미확인 코드 사용</li>
+              <li>AI 답변을 항상 정답으로 신뢰</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 09 ─ STATS / IMPACT ──────────────────────── -->
+  <div class="slide-wrap" data-index="8">
+    <div class="slide">
+      <div class="slide-accent"></div>
+      <div class="animate-1"><span class="eyebrow">Chapter 8 — 임팩트</span></div>
+      <div class="animate-2"><h2 class="headline">바이브 코딩이 바꾸는 숫자들</h2></div>
+      <div class="animate-3">
+        <div class="stat-row">
+          <div class="stat-box">
+            <div class="stat-num">10×</div>
+            <div class="stat-label">프로토타이핑 속도 향상</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">55%</div>
+            <div class="stat-label">GitHub Copilot 사용자 코드 완성 비율</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num">3h→20m</div>
+            <div class="stat-label">기능 구현 평균 시간 변화</div>
+          </div>
+        </div>
+      </div>
+      <div class="animate-4">
+        <div class="quote-block" style="margin-top:24px;">
+          <p class="quote-text">바이브 코딩은 개발자를 대체하지 않습니다. 개발자를 <span class="hl-purple">슈퍼파워</span>로 만들어 줍니다. 당신이 10명의 팀이 될 수 있습니다.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10 ─ PRACTICE ──────────────────────────── -->
+  <div class="slide-wrap" data-index="9">
+    <div class="slide">
+      <div class="slide-accent"></div>
+      <div class="animate-1"><span class="eyebrow">Chapter 9 — 실습</span></div>
+      <div class="animate-2"><h2 class="headline">지금 바로 시작하는 실습 과제</h2></div>
+      <div class="animate-3">
+        <div class="card-grid col2">
+          <div class="card">
+            <div class="card-icon">🟢</div>
+            <div class="card-title">초급 — 계산기 앱</div>
+            <div class="card-body">Cursor나 Claude에게 "HTML/CSS/JS로 사칙연산 계산기 만들어줘"라고 요청하고, UI를 원하는 대로 수정해보세요.</div>
+          </div>
+          <div class="card">
+            <div class="card-icon">🟡</div>
+            <div class="card-title">중급 — 날씨 대시보드</div>
+            <div class="card-body">OpenWeatherMap API를 활용한 날씨 앱. "도시 검색, 5일 예보, 차트 포함" 으로 요청하세요.</div>
+          </div>
+          <div class="card">
+            <div class="card-icon">🔴</div>
+            <div class="card-title">고급 — 풀스택 게시판</div>
+            <div class="card-body">Next.js + Supabase로 로그인·글쓰기·댓글 기능의 게시판. AI에게 아키텍처부터 물어보세요.</div>
+          </div>
+          <div class="card">
+            <div class="card-icon">🚀</div>
+            <div class="card-title">도전 — 나만의 SaaS</div>
+            <div class="card-body">내가 불편한 것을 해결하는 웹앱 하나를 바이브 코딩으로 일주일 안에 만들어 배포해보세요.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 11 ─ OUTRO ──────────────────────────────── -->
+  <div class="slide-wrap" data-index="10">
+    <div class="slide">
+      <div class="slide-accent"></div>
+      <div class="title-bg">
+        <svg viewBox="0 0 960 520" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <radialGradient id="g3" cx="50%" cy="50%" r="60%">
+              <stop offset="0%" stop-color="#7C3AED"/>
+              <stop offset="100%" stop-color="transparent"/>
+            </radialGradient>
+          </defs>
+          <rect width="960" height="520" fill="url(#g3)"/>
+        </svg>
+      </div>
+
+      <div class="outro-center animate-2">
+        <div class="outro-logo">{ vibe: true }</div>
+        <p class="sub" style="text-align:center; max-width:480px;">
+          코드는 AI가 씁니다.<br>
+          <strong style="color:var(--text);">아이디어는 당신이 냅니다.</strong>
+        </p>
+        <div style="margin-top:8px; display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
+          <span class="badge purple">Claude Code</span>
+          <span class="badge cyan">Cursor</span>
+          <span class="badge green">v0</span>
+          <span class="badge amber">Bolt</span>
+        </div>
+        <div style="margin-top:32px; font-family:var(--mono); font-size:.82rem; color:var(--text-dim);">
+          ← 방향키로 슬라이드 이동 &nbsp;|&nbsp; F 전체화면
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /deck -->
+
+<!-- HUD -->
+<div id="hud">
+  <span id="hint">← → 이동 &nbsp;|&nbsp; F 전체화면</span>
+  <div id="progress-track">
+    <div id="progress-fill"></div>
+  </div>
+  <span id="slide-counter">1 / 11</span>
+</div>
+
+<script>
+  const slides = document.querySelectorAll('.slide-wrap');
+  const total   = slides.length;
+  const fill    = document.getElementById('progress-fill');
+  const counter = document.getElementById('slide-counter');
+  const btnPrev = document.getElementById('btn-prev');
+  const btnNext = document.getElementById('btn-next');
+
+  let current = 0;
+  let animating = false;
+
+  const DURATION = 420;
+  const EASE = 'cubic-bezier(.4,0,.2,1)';
+
+  function setStyle(el, props) {
+    Object.assign(el.style, props);
+  }
+
+  function goTo(idx, dir = 1) {
+    if (animating || idx === current || idx < 0 || idx >= total) return;
+    animating = true;
+
+    const outgoing = slides[current];
+    const incoming = slides[idx];
+
+    // 1) 나가는 슬라이드: transition 없이 현재 위치 확정
+    setStyle(outgoing, {
+      transition: 'none',
+      opacity: '1',
+      transform: 'translateX(0)',
+      pointerEvents: 'none'
+    });
+
+    // 2) 들어오는 슬라이드: transition 없이 시작 위치로 배치
+    setStyle(incoming, {
+      transition: 'none',
+      opacity: '0',
+      transform: dir > 0 ? 'translateX(60px)' : 'translateX(-60px)',
+      display: 'flex',
+      pointerEvents: 'none'
+    });
+
+    // 3) 한 프레임 후 transition ON → 동시에 애니메이션 시작
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const t = `opacity ${DURATION}ms ${EASE}, transform ${DURATION}ms ${EASE}`;
+
+        setStyle(outgoing, {
+          transition: t,
+          opacity: '0',
+          transform: dir > 0 ? 'translateX(-60px)' : 'translateX(60px)'
+        });
+
+        setStyle(incoming, {
+          transition: t,
+          opacity: '1',
+          transform: 'translateX(0)'
+        });
+
+        setTimeout(() => {
+          // 나가는 슬라이드 숨기기
+          setStyle(outgoing, {
+            transition: 'none',
+            display: 'none',
+            opacity: '',
+            transform: '',
+            pointerEvents: ''
+          });
+          // 들어오는 슬라이드 정리
+          setStyle(incoming, {
+            transition: '',
+            opacity: '',
+            transform: '',
+            pointerEvents: 'auto'
+          });
+          animating = false;
+        }, DURATION + 40);
+      });
+    });
+
+    current = idx;
+    updateHUD();
+  }
+
+  function updateHUD() {
+    fill.style.width = ((current + 1) / total * 100) + '%';
+    counter.textContent = `${current + 1} / ${total}`;
+    btnPrev.disabled = current === 0;
+    btnNext.disabled = current === total - 1;
+  }
+
+  btnPrev.addEventListener('click', () => goTo(current - 1, -1));
+  btnNext.addEventListener('click', () => goTo(current + 1,  1));
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); goTo(current + 1,  1); }
+    if (e.key === 'ArrowLeft'  || e.key === 'ArrowUp')   { e.preventDefault(); goTo(current - 1, -1); }
+    if (e.key === 'f' || e.key === 'F') {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+  });
+
+  // touch / swipe
+  let touchX = 0;
+  document.addEventListener('touchstart', e => { touchX = e.touches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend',   e => {
+    const dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 50) dx < 0 ? goTo(current + 1, 1) : goTo(current - 1, -1);
+  }, { passive: true });
+
+  // 첫 슬라이드 초기화 — 인라인 스타일로 표시
+  const first = slides[0];
+  first.style.display      = 'flex';
+  first.style.opacity      = '1';
+  first.style.transform    = 'translateX(0)';
+  first.style.pointerEvents = 'auto';
+
+  updateHUD();
+</script>
+</body>
+</html>
